@@ -10,6 +10,14 @@ from typing import Dict, List
 
 BASE_DIR = Path(__file__).resolve().parent
 DATA_FILE = BASE_DIR / "tasks.json"
+VALID_PRIORITIES = ("High", "Medium", "Low")
+
+
+def normalize_priority(priority: str) -> str:
+    normalized = priority.strip().lower().capitalize()
+    if normalized in VALID_PRIORITIES:
+        return normalized
+    return "Medium"
 
 
 def load_tasks() -> List[Dict[str, object]]:
@@ -31,8 +39,16 @@ def load_tasks() -> List[Dict[str, object]]:
             title = item.get("title")
             completed = item.get("completed", False)
             task_id = item.get("id")
+            priority = item.get("priority", "Medium")
             if isinstance(title, str) and isinstance(completed, bool) and isinstance(task_id, int):
-                tasks.append({"id": task_id, "title": title, "completed": completed})
+                tasks.append(
+                    {
+                        "id": task_id,
+                        "title": title,
+                        "completed": completed,
+                        "priority": normalize_priority(str(priority)),
+                    }
+                )
     return tasks
 
 
@@ -48,12 +64,13 @@ def next_task_id(tasks: List[Dict[str, object]]) -> int:
     return max(int(task["id"]) for task in tasks if isinstance(task.get("id"), int)) + 1
 
 
-def add_task(title: str) -> None:
+def add_task(title: str, priority: str = "Medium") -> None:
     tasks = load_tasks()
     task_id = next_task_id(tasks)
-    tasks.append({"id": task_id, "title": title, "completed": False})
+    normalized_priority = normalize_priority(priority)
+    tasks.append({"id": task_id, "title": title, "completed": False, "priority": normalized_priority})
     save_tasks(tasks)
-    print(f"Added task #{task_id}: {title}")
+    print(f"Added task #{task_id}: {title} [{normalized_priority}]")
 
 
 def view_tasks() -> None:
@@ -65,7 +82,8 @@ def view_tasks() -> None:
     print("Your tasks:")
     for task in tasks:
         status = "✓" if task["completed"] else "-"
-        print(f"{task['id']}. [{status}] {task['title']}")
+        priority = task.get("priority", "Medium")
+        print(f"{task['id']}. [{status}] {task['title']} [{priority}]")
 
 
 def complete_task(task_id: int) -> None:
@@ -97,6 +115,12 @@ def build_parser() -> argparse.ArgumentParser:
 
     add_parser = subparsers.add_parser("add", help="Add a new task")
     add_parser.add_argument("title", nargs="+", help="Task title")
+    add_parser.add_argument(
+        "--priority",
+        choices=VALID_PRIORITIES,
+        default="Medium",
+        help="Set the task priority (High, Medium, Low)",
+    )
 
     subparsers.add_parser("view", help="View all tasks")
 
@@ -114,7 +138,7 @@ def main() -> None:
     args = parser.parse_args()
 
     if args.command == "add":
-        add_task(" ".join(args.title))
+        add_task(" ".join(args.title), args.priority)
     elif args.command == "view":
         view_tasks()
     elif args.command == "complete":
